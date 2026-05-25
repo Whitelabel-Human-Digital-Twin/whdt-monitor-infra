@@ -1,0 +1,28 @@
+# Maintainer-only override: builds application services from sibling source repos.
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+#
+# Requires sibling repos at ../persistence-service, ../hdt-creation-service,
+# ../whdt-monitor-frontend.
+
+services:
+  persistence-service:
+    image: ""  # discard the GHCR image; build instead
+    build:
+      context: ../persistence-service
+      args:
+        GPR_USER: ${GPR_USER}
+        GPR_TOKEN: ${GPR_TOKEN}
+
+  hdt-creation-service:
+    image: ""
+    build:
+      context: ../hdt-creation-service
+      args:
+        GPR_USER: ${GPR_USER}
+        GPR_TOKEN: ${GPR_TOKEN}
+
+  whdt-monitor-frontend:
+    image: ""
+    build:
+      context: ../whdt-monitor-frontend
