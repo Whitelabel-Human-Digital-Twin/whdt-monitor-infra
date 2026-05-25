@@ -1,0 +1,73 @@
+name: whdt-monitor
+
+services:
+  mongodb:
+    image: mongo:7.0
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+      MONGO_INITDB_DATABASE: ${MONGO_DB_NAME}
+    volumes:
+      - mongodb-data:/data/db
+      - ./mongo-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    # Internal-only: do NOT expose 27017 to the host in client delivery mode.
+    # If a maintainer needs direct DB access, add a port mapping in docker-compose.dev.yml.
+
+  persistence-service:
+    image: ghcr.io/whitelabel-human-digital-twin/persistence-service:latest
+    restart: unless-stopped
+    environment:
+      MONGO_URI: "mongodb://${MONGO_ROOT_USER}:${MONGO_ROOT_PASSWORD}@mongodb:27017/?authSource=admin"
+      MONGO_DB_NAME: ${MONGO_DB_NAME}
+    ports:
+      - "8081:8081"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8081/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  hdt-creation-service:
+    image: ghcr.io/whitelabel-human-digital-twin/hdt-creation-service:latest
+    restart: unless-stopped
+    environment:
+      PERSISTENCE_SERVICE_URL: "http://persistence-service:8081"
+    ports:
+      - "8080:8080"
+    depends_on:
+      persistence-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  whdt-monitor-frontend:
+    image: ghcr.io/whitelabel-human-digital-twin/whdt-monitor-frontend:latest
+    restart: unless-stopped
+    environment:
+      CREATION_SERVICE_URL: "http://hdt-creation-service:8080"
+      PERSISTENCE_SERVICE_URL: "http://persistence-service:8081"
+    ports:
+      - "3000:3000"
+    depends_on:
+      persistence-service:
+        condition: service_healthy
+      hdt-creation-service:
+        condition: service_healthy
+
+volumes:
+  mongodb-data:
