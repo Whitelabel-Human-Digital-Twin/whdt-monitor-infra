@@ -1,28 +1,67 @@
-# Maintainer-only override: builds application services from sibling source repos.
-# Usage:
-#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
-#
-# Requires sibling repos at ../persistence-service, ../hdt-creation-service,
-# ../whdt-monitor-frontend.
+name: whdt-monitor-dev
 
 services:
+  mongodb:
+    image: mongo:7.0
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+      MONGO_INITDB_DATABASE: ${MONGO_DB_NAME}
+    volumes:
+      - mongodb-data:/data/db
+      - ./mongo-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    # Internal-only: do NOT expose 27017 to the host in client delivery mode.
+    # If a maintainer needs direct DB access, add a port mapping in docker-compose.dev.yml.
+
   persistence-service:
-    image: ""  # discard the GHCR image; build instead
+    image: ""
     build:
       context: ../persistence-service
-      args:
-        GPR_USER: ${GPR_USER}
-        GPR_TOKEN: ${GPR_TOKEN}
+    restart: unless-stopped
+    environment:
+      MONGO_URI: "mongodb://${MONGO_ROOT_USER}:${MONGO_ROOT_PASSWORD}@mongodb:27017/?authSource=admin"
+      MONGO_DB_NAME: ${MONGO_DB_NAME}
+    ports:
+      - "8081:8081"
+    depends_on:
+      mongodb:
+        condition: service_started
 
   hdt-creation-service:
     image: ""
     build:
       context: ../hdt-creation-service
-      args:
-        GPR_USER: ${GPR_USER}
-        GPR_TOKEN: ${GPR_TOKEN}
+    restart: unless-stopped
+    environment:
+      PERSISTENCE_SERVICE_URL: "http://persistence-service:8081"
+    ports:
+      - "8080:8080"
+    depends_on:
+      persistence-service:
+        condition: service_started
 
   whdt-monitor-frontend:
     image: ""
     build:
       context: ../whdt-monitor-frontend
+      args:
+        CREATION_SERVICE_URL: "http://hdt-creation-service:8080"
+        PERSISTENCE_SERVICE_URL: "http://persistence-service:8081"
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    depends_on:
+      persistence-service:
+        condition: service_started
+      hdt-creation-service:
+        condition: service_started
+
+volumes:
+  mongodb-data:
