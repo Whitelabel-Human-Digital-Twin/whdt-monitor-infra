@@ -6,12 +6,8 @@ db = db.getSiblingDB(dbName);
 
 // Time-series collection for property observations.
 db.createCollection("observations", {
-  timeseries: {
-    timeField: "timestamp",
-    metaField: "meta",
-    granularity: "seconds"
-  }
-});
+    timeseries: { timeField: "timeField", metaField: "metaField", granularity: "seconds" }
+  });
 
 // Standard collections for HDT specifications.
 db.createCollection("hdt");
